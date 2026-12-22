@@ -16,11 +16,13 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.dec_deepal.api import endpoints
 from custom_components.dec_deepal.api.client import DeepalClient
 from custom_components.dec_deepal.api.commands import DeepalCommands
+from custom_components.dec_deepal.api.errors import DeepalApiError
 from custom_components.dec_deepal.api.models import CommandResult, CommandStatus
 from custom_components.dec_deepal.api.mqtt.client import MqttReading
 from custom_components.dec_deepal.api.session import DeepalSession
 from custom_components.dec_deepal.charge_plan_control import gmt_offset
 from custom_components.dec_deepal.const import DOMAIN
+from custom_components.dec_deepal.coordinator import VehicleCoordinator, WakeResult
 from custom_components.dec_deepal.telemetry import charge_plan as cp
 from custom_components.dec_deepal.telemetry import signals as s
 from custom_components.dec_deepal.telemetry.rest_map import map_rest
@@ -93,6 +95,26 @@ def test_plan_change_refuses_what_the_car_rejects() -> None:
     assert caught.value.key == "charge_plan_no_start"
 
 
+def test_phev_follows_the_first_entry() -> None:
+    """PHEV (2.6.0b20): manda la primera entrada; un id "1" viejo y activo no cuenta."""
+    app_off = {**ACTIVE, "planId": "1", "startTime": "0300", "isValid": 0}
+    app_old = {**ACTIVE, "planId": "1", "startTime": "2200"}
+    raw = {"charge": {"chargePlanList": [app_off, app_old]}}
+    phev = map_rest(raw, phev=True)
+    assert phev[s.CHARGE_PLAN_ON] is False and phev[s.CHARGE_PLAN_START] == "03:00"
+    assert map_rest(raw)[s.CHARGE_PLAN_ON] is True  # EV: el primero activo
+
+    # El viejo no bloquea los cambios, ni se intenta borrar (no le llega ninguna orden).
+    change = cp.plan_change([app_off, app_old], enabled=True, start="02:00", end="06:00", phev=True)
+    assert change.delete == () and change.add == ("0200", "0600")
+    assert cp.plan_change([app_off, app_old], enabled=False, start=None, end=None, phev=True).is_empty
+    off = cp.plan_change([ACTIVE, app_off, app_old], enabled=False, start=None, end=None, phev=True)
+    assert off.delete == ("57",)
+    # El que edita la app (el primero con id "1") sí bloquea, aunque no sea la primera entrada.
+    with pytest.raises(cp.PlanError):
+        cp.plan_change([OLD, app_old, app_off], enabled=False, start=None, end=None, phev=True)
+
+
 async def test_gmt_offset(hass: HomeAssistant) -> None:
     await hass.config.async_set_time_zone("Europe/Madrid")
     assert gmt_offset(hass) in ("GMT+01:00", "GMT+02:00")
@@ -105,11 +127,25 @@ async def test_gmt_offset(hass: HomeAssistant) -> None:
 
 @pytest.fixture
 def server() -> Iterator[dict]:
-    """El servidor falso; ``state["plans"]`` es la lista de planes que devuelve el REST."""
-    state: dict = {"plans": [ACTIVE]}
+    """El servidor falso.
+
+    - ``plans``: la lista de planes que devuelve el REST (la cambian las órdenes).
+    - ``ignore_deletes``: el coche acepta borrar pero no lo hace.
+    - ``fail_after_delete``: el REST falla en cuanto se borra un plan.
+    """
+    state: dict = {"plans": [ACTIVE], "ignore_deletes": False, "fail_after_delete": False, "down": False}
 
     async def get_condition(_self: DeepalClient, _vehicle_id: str) -> dict:
+        if state["down"]:
+            raise DeepalApiError("no JSON", status=503)
         return {"charge": {"chargePlanList": list(state["plans"])}}
+
+    async def send(path: str, _vehicle_id: str, payload: dict, **_kwargs: object) -> str:
+        if path == endpoints.CHARGE_DELETE_PLAN:
+            if not state["ignore_deletes"]:
+                state["plans"] = [plan for plan in state["plans"] if plan["planId"] != payload["planId"]]
+            state["down"] = state["fail_after_delete"]
+        return "cmd1"
 
     params = {**PARAMS, "lastUpdatedTime": int(time.time() * 1000)}
     with (
@@ -119,15 +155,16 @@ def server() -> Iterator[dict]:
         patch.object(DeepalClient, "get_condition", get_condition),
         patch("custom_components.dec_deepal.async_register_frontend", AsyncMock()),
         patch("custom_components.dec_deepal.async_register_panel", AsyncMock()),
-        patch.object(DeepalCommands, "send", AsyncMock(return_value="cmd1")),
+        patch.object(DeepalCommands, "send", AsyncMock(side_effect=send)),
         patch.object(DeepalCommands, "result", AsyncMock(return_value=CommandResult(CommandStatus.SUCCESS, 0))),
         patch.object(DeepalCommands, "condition_inquiry", AsyncMock(return_value="cmd2")),
         patch("custom_components.dec_deepal.command_runner.REFRESH_DELAYS", ()),
+        patch("custom_components.dec_deepal.charge_plan_control.OFF_CHECK_DELAYS", (0, 0)),
     ):
         yield state
 
 
-async def _setup(hass: HomeAssistant) -> dict[str, str]:
+async def _setup(hass: HomeAssistant, model: str = "s05_2024") -> dict[str, str]:
     entry = MockConfigEntry(
         domain=DOMAIN,
         version=1,
@@ -137,7 +174,7 @@ async def _setup(hass: HomeAssistant) -> dict[str, str]:
             "session": DeepalSession(device_id="dev1", access_token="a", user_id="u1").to_dict(),
             "vehicles": [VEHICLE.to_dict()],
         },
-        options={"appearance": {"car1": {"model": "s05_2024", "trim": "max", "color": "deep_space_black"}}},
+        options={"appearance": {"car1": {"model": model, "trim": "max", "color": "deep_space_black"}}},
     )
     entry.add_to_hass(hass)
     assert await async_setup_component(hass, "http", {})
@@ -211,3 +248,77 @@ async def test_charge_plan_entities_and_commands(hass: HomeAssistant, server: di
         )
     assert caught.value.translation_key == "charge_plan_too_short"
     assert DeepalCommands.send.await_count == sends
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+@pytest.mark.parametrize(
+    ("trouble", "key"),
+    [("ignore_deletes", "charge_plan_off_still_active"), ("fail_after_delete", "charge_plan_off_unconfirmed")],
+)
+async def test_switch_off_is_confirmed(hass: HomeAssistant, server: dict, trouble: str, key: str) -> None:
+    """Que el coche acepte la orden no basta: si el plan sigue o no se puede leer, se avisa."""
+    ids = await _setup(hass)
+    server[trouble] = True
+    with pytest.raises(HomeAssistantError) as caught:
+        await hass.services.async_call("switch", "turn_off", {"entity_id": ids["charge_plan"]}, blocking=True)
+    assert caught.value.translation_key == key
+    assert _sent(endpoints.CHARGE_DELETE_PLAN) == [{"command": "delete_charge_plan", "planId": "57"}]
+    assert hass.states.get(ids["charge_plan"]).state == "on"  # no se da por apagado
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_times_survive_switching_off(hass: HomeAssistant, server: dict) -> None:
+    """Con el plan borrado (lista vacía), las horas se conservan para volver a encenderlo igual."""
+    ids = await _setup(hass)
+    await hass.services.async_call("switch", "turn_off", {"entity_id": ids["charge_plan"]}, blocking=True)
+    assert server["plans"] == []
+    coordinator = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.vehicles["car1"].coordinator
+    coordinator._holds.clear()  # caducados
+    await coordinator.async_refresh()
+    assert hass.states.get(ids["charge_plan"]).state == "off"
+    assert hass.states.get(ids["charge_plan_start"]).state == "01:30:00"
+    assert hass.states.get(ids["charge_plan_end"]).state == "07:00:00"
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_car_is_woken_before_the_plan(hass: HomeAssistant, server: dict) -> None:
+    ids = await _setup(hass)
+
+    async def wake(_self: VehicleCoordinator, **_kwargs: object) -> WakeResult:
+        assert not _sent(endpoints.CHARGE_DELETE_PLAN)  # antes de mandar nada
+        server["plans"] = [{**ACTIVE, "planId": "60"}]  # al despertar informa de otro plan
+        return WakeResult.FRESH
+
+    with patch.object(VehicleCoordinator, "async_wake_and_wait", autospec=True, side_effect=wake) as woken:
+        # Un plan imposible no despierta el coche.
+        with pytest.raises(HomeAssistantError):
+            await hass.services.async_call(
+                "time", "set_value", {"entity_id": ids["charge_plan_end"], "time": "01:40:00"}, blocking=True
+            )
+        assert woken.await_count == 0
+        await hass.services.async_call("switch", "turn_off", {"entity_id": ids["charge_plan"]}, blocking=True)
+        assert woken.await_count == 1
+        assert [sent["planId"] for sent in _sent(endpoints.CHARGE_DELETE_PLAN)] == ["60"]
+        # Apagado: apuntar una hora tampoco lo despierta.
+        await hass.services.async_call(
+            "time", "set_value", {"entity_id": ids["charge_plan_end"], "time": "06:30:00"}, blocking=True
+        )
+        assert woken.await_count == 1
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_phev_with_an_old_app_plan(hass: HomeAssistant, server: dict) -> None:
+    """PHEV: el plan de la app está apagado y queda uno viejo activo con el mismo id."""
+    app_off = {**ACTIVE, "planId": "1", "startTime": "0300", "isValid": 0}
+    server["plans"] = [app_off, {**ACTIVE, "planId": "1", "startTime": "2200"}]
+    ids = await _setup(hass, "s05_phev")
+    assert hass.states.get(ids["charge_plan"]).state == "off"
+    assert hass.states.get(ids["charge_plan_start"]).state == "03:00:00"
+    await hass.services.async_call("switch", "turn_on", {"entity_id": ids["charge_plan"]}, blocking=True)
+    assert _sent(endpoints.CHARGE_ADD_PLAN)[-1]["startTime"] == "0300"
+    assert not _sent(endpoints.CHARGE_DELETE_PLAN)
+    # Y se apaga: se borra el nuestro y el viejo no impide confirmarlo.
+    server["plans"].insert(0, {**ACTIVE, "planId": "57"})
+    await hass.services.async_call("switch", "turn_off", {"entity_id": ids["charge_plan"]}, blocking=True)
+    assert [sent["planId"] for sent in _sent(endpoints.CHARGE_DELETE_PLAN)] == ["57"]
+    assert hass.states.get(ids["charge_plan"]).state == "off"

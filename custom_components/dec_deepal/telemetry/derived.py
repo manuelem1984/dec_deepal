@@ -24,6 +24,8 @@ CHARGE_CHARGING_AC: Final = "charging_ac"
 CHARGE_CHARGING_DC: Final = "charging_dc"
 #: Manguera puesta y carga detenida (``ChrgSts`` 5), p. ej. con el cargador bloqueado.
 CHARGE_STOPPED: Final = "stopped"
+#: Cable AC puesto, esperando la hora de la carga programada (``ChrgSts`` 8).
+CHARGE_WAITING_SCHEDULE: Final = "waiting_schedule"
 CHARGE_STATUS_OPTIONS: Final = (
     CHARGE_DISCONNECTED,
     CHARGE_CONNECTED_AC,
@@ -31,18 +33,21 @@ CHARGE_STATUS_OPTIONS: Final = (
     CHARGE_CHARGING_AC,
     CHARGE_CHARGING_DC,
     CHARGE_STOPPED,
+    CHARGE_WAITING_SCHEDULE,
 )
 
 
 #: Estados de carga (``ChrgSts``) con la manguera de cada tipo puesta.
-_AC_STATES: Final = frozenset({c.CHARGE_STATE_AC_CONNECTED, c.CHARGE_STATE_AC_CHARGING})
+_AC_STATES: Final = frozenset(
+    {c.CHARGE_STATE_AC_CONNECTED, c.CHARGE_STATE_AC_CHARGING, c.CHARGE_STATE_WAITING_SCHEDULE}
+)
 _DC_STATES: Final = frozenset({c.CHARGE_STATE_DC_CONNECTED, c.CHARGE_STATE_DC_CHARGING})
 
 
 def _plugged(values: Mapping[str, Any], states: frozenset[int], raw: str) -> bool | None:
     """Manguera de un tipo enchufada, según el estado de carga del coche.
 
-    Con estado de carga (``ChrgSts`` 0-4) manda él: 1/3 es AC, 2/4 es DC y 0
+    Con estado de carga (``ChrgSts``) manda él: 1/3/8 es AC, 2/4 es DC y 0
     es sin manguera. Los campos de conexión del coche **no son fiables** en
     el S05 (cargando dice que no hay manguera, otros no mandan el de AC y un
     valor viejo puede quedarse encendido con el cable quitado), así que solo
@@ -62,7 +67,7 @@ def _plugged(values: Mapping[str, Any], states: frozenset[int], raw: str) -> boo
 
 
 def ac_plugged(values: Mapping[str, Any]) -> bool | None:
-    """Manguera AC (Tipo 2) enchufada: ``ChrgSts`` 1 o 3."""
+    """Manguera AC (Tipo 2) enchufada: ``ChrgSts`` 1, 3 u 8."""
     return _plugged(values, _AC_STATES, s.AC_CONNECTOR)
 
 
@@ -87,15 +92,16 @@ _STATUS_BY_CHARGE_STATE: Final = {
     c.CHARGE_STATE_AC_CHARGING: CHARGE_CHARGING_AC,
     c.CHARGE_STATE_DC_CHARGING: CHARGE_CHARGING_DC,
     c.CHARGE_STATE_STOPPED: CHARGE_STOPPED,
+    c.CHARGE_STATE_WAITING_SCHEDULE: CHARGE_WAITING_SCHEDULE,
 }
 
 
 def charge_status(values: Mapping[str, Any]) -> str | None:
     """Estado de carga en una palabra.
 
-    Si el coche manda su estado de carga (``ChrgSts`` 1-5), se usa tal cual:
+    Si el coche manda su estado de carga (``ChrgSts`` 1-5 y 8), se usa tal cual:
     dice a la vez si hay manguera, de qué tipo y si carga (5 = manguera
-    puesta y carga detenida).
+    puesta y carga detenida; 8 = esperando la carga programada).
 
     Si no (estado 0 o sin estado, p. ej. solo REST), manda "cargando", que es
     el dato fiable, y los conectores de :func:`ac_plugged` / :func:`dc_plugged`

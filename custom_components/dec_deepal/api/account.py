@@ -28,7 +28,13 @@ from collections.abc import Awaitable, Callable
 from typing import Final, TypeVar
 
 from .auth import DeepalAuth
-from .errors import DeepalAuthError, DeepalConnectionError, DeepalError
+from .errors import (
+    DeepalApiError,
+    DeepalAuthError,
+    DeepalConnectionError,
+    DeepalError,
+    DeepalRateLimitError,
+)
 from .session import DeepalSession
 from .transport import DeepalTransport
 
@@ -44,6 +50,13 @@ REFRESH_THROTTLE_SECONDS: Final = 1800.0
 UNCHANGED_RETRY_SECONDS: Final = 60.0
 
 T = TypeVar("T")
+
+
+def _is_temporary(err: DeepalError) -> bool:
+    """¿Fallo pasajero (sin red, HTTP 429 o 5xx), que no dice nada de la sesión?"""
+    if isinstance(err, (DeepalConnectionError, DeepalRateLimitError)):
+        return True
+    return isinstance(err, DeepalApiError) and err.status is not None and err.status >= 500
 
 
 class DeepalAccount:
@@ -98,6 +111,8 @@ class DeepalAccount:
         Raises:
             DeepalAuthError: la renovación falló; hay que volver a iniciar sesión.
             DeepalConnectionError: no hubo red; se puede reintentar más tarde.
+            DeepalRateLimitError / DeepalApiError: servidor saturado (429) o
+                fallando (5xx); también se puede reintentar más tarde.
         """
         seen = self._attempts
         async with self._lock:
@@ -129,10 +144,10 @@ class DeepalAccount:
             self._attempts += 1
             self._last_changed = False
             _LOGGER.warning("No se pudo renovar la sesión: %s", err)
-            if isinstance(err, (DeepalAuthError, DeepalConnectionError)):
+            if isinstance(err, DeepalAuthError) or _is_temporary(err):
                 # Sesión rechazada → hay que volver a entrar.
-                # Sin red → no es culpa de la sesión; se reintentará más tarde
-                # sin pedir al usuario que vuelva a iniciar sesión.
+                # Sin red o servidor saturado → no es culpa de la sesión; se
+                # reintentará más tarde sin pedir al usuario que vuelva a entrar.
                 self._last_error = err
                 raise
             self._last_error = DeepalAuthError(f"Renovación fallida: {err}")

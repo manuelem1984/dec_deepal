@@ -173,7 +173,8 @@
             "connected_dc": "Aangesloten DC",
             "charging_ac": "Laadt AC",
             "charging_dc": "Laadt DC",
-            "stopped": "Laden gestopt"
+            "stopped": "Laden gestopt",
+            "waiting_schedule": "Wacht op gepland laden"
           }
         },
         "charge_current": {
@@ -643,6 +644,12 @@
       },
       "charge_plan_too_short": {
         "message": "Gepland laden moet minstens 30 minuten duren (van {start} tot {end})."
+      },
+      "charge_plan_off_still_active": {
+        "message": "De auto heeft de opdracht geaccepteerd, maar heeft nog steeds een actief laadplan. Schakel het over een minuut opnieuw uit; verandert er niets, verwijder het plan dan in de app of in de auto."
+      },
+      "charge_plan_off_unconfirmed": {
+        "message": "De opdracht om gepland laden uit te schakelen is verzonden, maar de auto kon niet worden uitgelezen om dit te bevestigen. Controleer het in de app."
       },
       "charge_plan_not_supported": {
         "message": "Deze auto heeft geen gepland laden."

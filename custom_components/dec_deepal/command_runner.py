@@ -9,7 +9,7 @@ asistente de voz:
    si no se ha desbloqueado antes "Desbloqueo acciones con PIN".
 2. **Tiempo de espera físico:** parpadear luces (30 s) y claxon (6 s). Repetir
    antes muestra cuántos segundos faltan en vez del rechazo críptico del coche.
-2b. **Despertar previo (solo órdenes con PIN):** si los datos del coche están
+2b. **Despertar previo (órdenes con PIN y plan de carga):** si los datos del coche están
    viejos, se le despierta y se esperan hasta 30 s (ver coordinator.py).
 3. **Cola por vehículo:** los comandos que cambian estado (clima, asientos,
    cierres...) esperan su turno (máx. 30 s) en vez de pisarse.
@@ -227,7 +227,7 @@ class CommandRunner:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="pin_not_armed")
         self._check_cooldown(name)
         if needs_arming:
-            await self._wake_before_command(name)
+            await self.wake_before_command(name)
 
         if serialize is None:
             serialize = optimistic is not None
@@ -247,10 +247,10 @@ class CommandRunner:
         finally:
             self._lock.release()
 
-    async def _wake_before_command(self, name: str) -> None:
-        """Despierta el coche (si hace falta) antes de una orden con PIN.
+    async def wake_before_command(self, name: str) -> WakeResult:
+        """Despierta el coche (si hace falta) antes de una orden con PIN o del plan de carga.
 
-        Las órdenes con PIN se
+        Esas órdenes se
         rechazan a menudo con el coche dormido (``APP_1_1_05_001``). Si sus
         datos están viejos, se despierta y se espera hasta 30 s a que informe.
         Es "lo mejor posible": pase lo que pase, la orden se envía después.
@@ -258,6 +258,7 @@ class CommandRunner:
         result = await self.coordinator.async_wake_and_wait(timeout=WAKE_BEFORE_COMMAND_TIMEOUT)
         if result is not WakeResult.NOT_NEEDED:
             self.recorder.record("command", name=name, stage="despertar_previo", result=str(result))
+        return result
 
     async def _run(
         self,

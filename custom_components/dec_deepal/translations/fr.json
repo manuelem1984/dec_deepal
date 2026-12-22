@@ -172,7 +172,8 @@
           "connected_dc": "Branchée DC",
           "charging_ac": "En recharge AC",
           "charging_dc": "En recharge DC",
-          "stopped": "Charge arrêtée"
+          "stopped": "Charge arrêtée",
+          "waiting_schedule": "En attente de la charge programmée"
         }
       },
       "charge_current": {
@@ -642,6 +643,12 @@
     },
     "charge_plan_too_short": {
       "message": "La recharge programmée doit durer au moins 30 minutes (de {start} à {end})."
+    },
+    "charge_plan_off_still_active": {
+      "message": "La voiture a accepté la commande, mais un plan de charge est toujours actif. Désactivez-la à nouveau dans une minute ; si rien ne change, supprimez le plan dans l'application ou dans la voiture."
+    },
+    "charge_plan_off_unconfirmed": {
+      "message": "La désactivation de la charge programmée a été envoyée, mais la voiture n'a pas pu être lue pour la confirmer. Vérifiez dans l'application."
     },
     "charge_plan_not_supported": {
       "message": "Cette voiture n'a pas de recharge programmée."

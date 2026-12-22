@@ -172,7 +172,8 @@
           "connected_dc": "Connected DC",
           "charging_ac": "Charging AC",
           "charging_dc": "Charging DC",
-          "stopped": "Charging stopped"
+          "stopped": "Charging stopped",
+          "waiting_schedule": "Waiting for scheduled charging"
         }
       },
       "charge_current": {
@@ -642,6 +643,12 @@
     },
     "charge_plan_too_short": {
       "message": "Scheduled charging must last at least 30 minutes (from {start} to {end})."
+    },
+    "charge_plan_off_still_active": {
+      "message": "The car accepted the command but still has an active charging plan. Turn it off again in a minute; if nothing changes, remove the plan in the app or on the car."
+    },
+    "charge_plan_off_unconfirmed": {
+      "message": "The command to turn off scheduled charging was sent, but the car could not be read to confirm it. Check it in the app."
     },
     "charge_plan_not_supported": {
       "message": "This car has no scheduled charging."

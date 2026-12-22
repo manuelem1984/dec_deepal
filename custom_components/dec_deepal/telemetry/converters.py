@@ -28,7 +28,21 @@ CHARGE_STATE_DC_CHARGING: Final = 4  # cargando en continua
 #: No dice de qué tipo es la manguera. Visto por Deepal Alternative el
 #: 25-10-2026; es lo que pasa cuando DEC Deepal bloquea el cargador.
 CHARGE_STATE_STOPPED: Final = 5
-CHARGE_STATES: Final = frozenset(range(CHARGE_STATE_NONE, CHARGE_STATE_STOPPED + 1))
+#: Cable AC puesto, esperando la hora de la carga programada, sin cargar
+#: (corriente 0 y sin tiempo restante). Visto por Deepal Alternative el
+#: 18/19-11-2026 en un S05 EV con un plan activo. ⚠️ Sin ver en nuestros coches.
+CHARGE_STATE_WAITING_SCHEDULE: Final = 8
+CHARGE_STATES: Final = frozenset(
+    {
+        CHARGE_STATE_NONE,
+        CHARGE_STATE_AC_CONNECTED,
+        CHARGE_STATE_DC_CONNECTED,
+        CHARGE_STATE_AC_CHARGING,
+        CHARGE_STATE_DC_CHARGING,
+        CHARGE_STATE_STOPPED,
+        CHARGE_STATE_WAITING_SCHEDULE,
+    }
+)
 CHARGING_STATES: Final = frozenset({CHARGE_STATE_AC_CHARGING, CHARGE_STATE_DC_CHARGING})
 
 #: Ninguna corriente de carga real se acerca a esto (el pico en DC ronda los
@@ -41,6 +55,8 @@ PHEV_MAX_CHARGE_CURRENT_A: Final = 250.0
 #: lecturas (lo vio Deepal Alternative 1.8-1.9 en coches reales): -400 A en la
 #: corriente de DC sin estar cargando en DC y 0,0 de presión en las ruedas.
 WAKE_DC_CURRENT_SENTINEL_A: Final = -400.0
+#: Asiento apagado en el MQTT (ver :func:`seat_level_mqtt`).
+SEAT_OFF_MQTT: Final = 6
 #: Temperatura de consigna creíble (la app deja de 18 a 32 °C).
 MIN_TARGET_TEMP_C: Final = 16.0
 MAX_TARGET_TEMP_C: Final = 32.0
@@ -85,7 +101,7 @@ def positive(value: Any) -> float | None:
 
 
 def charge_state(value: Any) -> int | None:
-    """Estado de carga ``ChrgSts`` (0-5). Cualquier otro valor → ``None``."""
+    """Estado de carga ``ChrgSts`` (0-5 y 8). Cualquier otro valor → ``None``."""
     number = to_int(value)
     return number if number in CHARGE_STATES else None
 
@@ -93,7 +109,7 @@ def charge_state(value: Any) -> int | None:
 def charging_from_state(value: Any) -> bool | None:
     """¿Está cargando? Solo los estados 3 y 4.
 
-    Con la manguera puesta y sin cargar (1, 2 y 5) el coche **no** carga: antes
+    Con la manguera puesta y sin cargar (1, 2, 5 y 8) el coche **no** carga: antes
     cualquier valor distinto de 0 contaba como "cargando", así que enchufar
     la manguera encendía "Cargando", abría una sesión y mandaba el aviso.
     Un estado desconocido → ``None`` (no se adivina).
@@ -127,7 +143,7 @@ def connector(value: Any) -> bool | None:
 
 
 def seat_level(value: Any) -> int | None:
-    """Nivel de asiento 0-3. ``6`` (módulo dormido) u otro valor → ``None``.
+    """Nivel de asiento 0-3 (REST). ``6`` (módulo dormido) u otro valor → ``None``.
 
     Escala 1:1 con la app (verificado en un S05 real).
     La versión anterior dividía entre 2, basándose en un material de
@@ -137,6 +153,26 @@ def seat_level(value: Any) -> int | None:
     if number is None or not 0 <= number <= 3:
         return None
     return number
+
+
+def seat_level_mqtt(value: Any) -> int | None:
+    """Nivel de asiento del MQTT: como :func:`seat_level`, pero ``6`` es apagado → ``0``.
+
+    Al apagar la ventilación, el MQTT pasa de 1 a 6 y la app enseña 0 (visto
+    por Deepal Alternative el 20-11-2026). Solo en el MQTT: en el REST el ``6``
+    sigue siendo desconocido.
+    """
+    return 0 if to_int(value) == SEAT_OFF_MQTT else seat_level(value)
+
+
+def wheel_heat_mqtt(value: Any) -> bool | None:
+    """Volante calefactado del MQTT: ``2`` encendido; ``0`` y ``1``, apagado.
+
+    No es un sí/no como el del REST (0/1). Lo comprobó Deepal Alternative con
+    la app y el volante (20-11-2026) y cuadra con nuestra captura: MQTT 1 y
+    REST 0 con el volante apagado. Otro valor → ``None``.
+    """
+    return {0: False, 1: False, 2: True}.get(to_int(value))
 
 
 def charge_minutes(value: Any) -> int | None:

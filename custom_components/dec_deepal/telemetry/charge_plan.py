@@ -16,6 +16,11 @@ estudió Deepal Alternative 1.9 con S05 EV y PHEV reales):
 - En el **PHEV**, el plan con id ``"1"`` es el que guarda la app oficial o el
   propio coche: no se puede apagar ni borrar desde fuera (el coche rechaza la
   orden o la ignora). Si está activo, hay que quitarlo en la app o en el coche.
+- En el **PHEV** la lista va del más nuevo al más viejo y el coche y la app
+  solo siguen la **primera entrada**. El id no es único: la nube puede guardar
+  entradas viejas con id ``"1"`` aún activas a las que ya no llega ninguna
+  orden. Solo cuenta la primera con ese id, la que edita la app (visto por
+  Deepal Alternative 1.10 con un PHEV real).
 - El plan tiene que durar al menos **30 minutos** (la app no deja menos).
 """
 
@@ -50,9 +55,29 @@ def is_active(plan: Mapping[str, Any]) -> bool:
     return c.to_int(plan.get("isValid")) == 1 and plan.get("planId") is not None
 
 
-def followed(plan_list: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """El plan que sigue el coche: el primero activo o, si no hay, el primero."""
+def followed(plan_list: list[dict[str, Any]], *, phev: bool = False) -> dict[str, Any] | None:
+    """El plan que sigue el coche.
+
+    EV: el primero activo o, si no hay, el primero. PHEV: siempre el primero.
+    """
+    if phev:
+        return plan_list[0] if plan_list else None
     return next((plan for plan in plan_list if is_active(plan)), plan_list[0] if plan_list else None)
+
+
+def active_ids(plan_list: list[dict[str, Any]], *, phev: bool = False) -> tuple[str, ...]:
+    """Ids (sin repetir) de los planes activos que cuentan.
+
+    En el PHEV, de las entradas con id ``"1"`` solo cuenta la primera.
+    """
+    app_plan = next((plan for plan in plan_list if str(plan.get("planId")) == APP_PLAN_ID), None)
+    return tuple(
+        dict.fromkeys(
+            str(plan["planId"])
+            for plan in plan_list
+            if is_active(plan) and not (phev and str(plan["planId"]) == APP_PLAN_ID and plan is not app_plan)
+        )
+    )
 
 
 def hhmm_to_clock(value: Any) -> str | None:
@@ -76,18 +101,19 @@ def minutes_between(start: str, end: str) -> int:
     return (int(b[:2]) * 60 + int(b[2:]) - int(a[:2]) * 60 - int(a[2:])) % 1440
 
 
-def signals_from_rest(rest_raw: Mapping[str, Any]) -> dict[str, Any]:
+def signals_from_rest(rest_raw: Mapping[str, Any], *, phev: bool = False) -> dict[str, Any]:
     """Señales del plan: activo, hora de inicio, de fin y «hasta llenar».
 
     Sin lista en el informe, nada (se conserva lo último). Con la lista vacía
     o sin planes activos, el plan está apagado; las horas del último plan se
-    conservan (``KEEP_LAST``) para volver a encenderlo igual.
+    conservan (``KEEP_LAST``) para volver a encenderlo igual. En el PHEV solo
+    cuenta la primera entrada: es la que siguen el coche y la app.
     """
     plan_list = plans(rest_raw)
     if plan_list is None:
         return {}
-    values: dict[str, Any] = {s.CHARGE_PLAN_ON: any(is_active(plan) for plan in plan_list)}
-    plan = followed(plan_list)
+    plan = followed(plan_list, phev=phev)
+    values: dict[str, Any] = {s.CHARGE_PLAN_ON: plan is not None and is_active(plan)}
     if plan is not None and (start := hhmm_to_clock(plan.get("startTime"))) is not None:
         values[s.CHARGE_PLAN_START] = start
         end = hhmm_to_clock(plan.get("endTime"))
@@ -105,6 +131,11 @@ class PlanChange:
     delete: tuple[str, ...]
     #: Plan que hay que añadir: ``(inicio "HHMM", fin "HHMM" o None)``; ``None`` si ninguno.
     add: tuple[str, str | None] | None
+
+    @property
+    def is_empty(self) -> bool:
+        """¿No hay nada que mandar al coche?"""
+        return not self.delete and self.add is None
 
 
 class PlanError(ValueError):
@@ -137,11 +168,10 @@ def plan_change(
         PlanError: ``charge_plan_set_in_app`` (PHEV con el plan de la app
             activo), ``charge_plan_no_start`` o ``charge_plan_too_short``.
     """
-    active_ids = [str(plan["planId"]) for plan in plan_list if is_active(plan)]
-    if phev and APP_PLAN_ID in active_ids:
+    deletable = active_ids(plan_list, phev=phev)
+    if phev and APP_PLAN_ID in deletable:
         # Ni se apaga ni se puede sustituir: dos planes activos a la vez.
         raise PlanError("charge_plan_set_in_app")
-    deletable = tuple(dict.fromkeys(plan_id for plan_id in active_ids if not (phev and plan_id == APP_PLAN_ID)))
     if not enabled:
         return PlanChange(delete=deletable[:MAX_DELETES], add=None)
     if not start:

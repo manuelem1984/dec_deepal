@@ -157,7 +157,7 @@ async def test_last_state_survives_a_restart(hass: HomeAssistant, hass_storage: 
     store = LastStateStore(hass)
     await store.async_load()
     before = build_state(
-        mqtt_params={"lfTyrePressure": 250, "steeringWheelHeating": 1, "soc": 80},
+        mqtt_params={"lfTyrePressure": 250, "steeringWheelHeating": 2, "soc": 80},
         rest_raw=None,
         previous=None,
     )

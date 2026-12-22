@@ -17,6 +17,7 @@ from custom_components.dec_deepal.api import client as client_module
 from custom_components.dec_deepal.api import commands as commands_module
 from custom_components.dec_deepal.api import endpoints
 from custom_components.dec_deepal.api.client import DeepalClient
+from custom_components.dec_deepal.api.errors import DeepalApiError, DeepalConnectionError
 from custom_components.dec_deepal.api.models import VehicleInfo
 from custom_components.dec_deepal.api.mqtt import client as mqtt_client
 from custom_components.dec_deepal.api.mqtt import protocol
@@ -82,6 +83,51 @@ async def test_charge_limit_command(monkeypatch: pytest.MonkeyPatch) -> None:
     path, payload = posts[1]
     assert path == endpoints.CHARGE_PERCENTAGE
     assert payload["command"] == "charge_max" and payload["chargePercentageMax"] == 85 and payload["vehicleId"] == "car9"
+
+
+@pytest.mark.parametrize(
+    ("error", "repeated"),
+    [
+        (DeepalApiError("rcToken caducado", code="HW_1_1_01_050", status=200), True),
+        (DeepalApiError("error interno", code="HW_1_1_01_050", status=500), False),
+        (DeepalApiError("respuesta no JSON", status=502), False),
+        (DeepalApiError("sin código", status=200), False),
+        (DeepalConnectionError("sin respuesta"), False),
+    ],
+)
+async def test_pin_command_is_only_repeated_when_rejected(
+    monkeypatch: pytest.MonkeyPatch, error: Exception, repeated: bool
+) -> None:
+    """Puertas, ventanillas y maletero: tras un fallo del servidor no se mandan dos veces (2.6.0b20)."""
+    tokens: list[str] = []
+
+    async def post(path, payload=None, **_kwargs: object):  # noqa: ANN001, ANN202
+        if path == endpoints.SERIAL_NO:
+            return "cifrado"
+        if path == endpoints.SECURITY_CODE_STATUS:
+            return {"retryQuantity": 5}
+        if path == endpoints.CHECK_CONTROL_CODE:
+            return {"rcToken": "nuevo"}
+        tokens.append(payload["rcToken"])
+        if len(tokens) == 1:
+            raise error
+        return {"commandId": "c1"}
+
+    monkeypatch.setattr(commands_module, "decrypt_with_private_key", lambda _key, _data: "serie")
+    monkeypatch.setattr(commands_module, "sign_payload", lambda _key, _payload: "firma")
+    monkeypatch.setattr(commands_module, "encrypt_value", lambda value: value)
+    account = SimpleNamespace(
+        session=SimpleNamespace(private_key_pem="clave"), transport=SimpleNamespace(post=post), call=lambda action: action()
+    )
+    commands = commands_module.DeepalCommands(account)
+    commands.control_pin, commands.rc_token = "1234", "viejo"
+    if repeated:
+        assert await commands.doors("car9", unlock=True) == "c1"
+        assert tokens == ["viejo", "nuevo"]
+    else:
+        with pytest.raises(type(error)):
+            await commands.doors("car9", unlock=True)
+        assert tokens == ["viejo"] and commands.rc_token == "viejo"
 
 
 # --- 3. Testigos con el coche apagado ---------------------------------------------------------------

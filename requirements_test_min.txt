@@ -4,3 +4,6 @@
 # 0.13.320 = Home Assistant 2026.3.4.
 pytest-homeassistant-custom-component==0.13.320
 voluptuous-serialize==2.7.0
+# La que fija esta versión de Home Assistant (package_constraints.txt). Sin fijarla,
+# pip instala una más nueva sin «recover_adapter» y fallan todas las pruebas.
+habluetooth==5.8.0

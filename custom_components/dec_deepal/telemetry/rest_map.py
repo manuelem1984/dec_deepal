@@ -140,8 +140,11 @@ def value_at(data: Any, path: Path) -> Any:
     return current
 
 
-def map_rest(raw: dict[str, Any]) -> dict[str, Any]:
-    """Convierte el JSON REST en ``{señal: valor}`` (solo las que tienen valor)."""
+def map_rest(raw: dict[str, Any], *, phev: bool = False) -> dict[str, Any]:
+    """Convierte el JSON REST en ``{señal: valor}`` (solo las que tienen valor).
+
+    ``phev``: el coche es un S05 PHEV (lee de otra forma el plan de carga).
+    """
     values: dict[str, Any] = {}
     for field in REST_FIELDS:
         for path in field.paths:
@@ -150,5 +153,5 @@ def map_rest(raw: dict[str, Any]) -> dict[str, Any]:
                 values[field.signal] = value
                 break
     # El plan de carga es una lista con reglas propias (ver charge_plan.py).
-    values.update(charge_plan.signals_from_rest(raw))
+    values.update(charge_plan.signals_from_rest(raw, phev=phev))
     return values

@@ -233,6 +233,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DecDeepalConfigEntry) ->
             last_states=last_states,
             # Una sola conexión MQTT por cuenta: la permanente, solo con un coche MQTT.
             live=live_mqtt,
+            phev=model.has(FEATURE_FUEL, trim),
         )
         runner = CommandRunner(
             hass,

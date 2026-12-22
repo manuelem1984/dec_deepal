@@ -103,6 +103,7 @@ class VehicleCoordinator(DataUpdateCoordinator[VehicleState]):
         max_charge_current: float | None = None,
         last_states: LastStateStore | None = None,
         live: bool = False,
+        phev: bool = False,
     ) -> None:
         """Crea el coordinador.
 
@@ -123,6 +124,7 @@ class VehicleCoordinator(DataUpdateCoordinator[VehicleState]):
                 empezar con "Desconocido" tras reiniciar con el coche dormido.
             live: usar la conexión MQTT permanente (experimental; ver
                 ``api/mqtt/live.py``). Se abre con :meth:`async_start_live`.
+            phev: el coche es un S05 PHEV (cambia qué plan de carga sigue).
         """
         super().__init__(
             hass,
@@ -146,6 +148,7 @@ class VehicleCoordinator(DataUpdateCoordinator[VehicleState]):
         self._last_wake: float | None = None
         self._wake_lock = asyncio.Lock()
         self.max_charge_current = max_charge_current
+        self.phev = phev
         self._last_states = last_states
         #: Lo guardado antes de reiniciar: hace de lectura anterior en la primera.
         self._restored = last_states.restored(vehicle.vehicle_id) if last_states else None
@@ -261,6 +264,7 @@ class VehicleCoordinator(DataUpdateCoordinator[VehicleState]):
             mqtt_params=reading.params if reading else None,
             rest_raw=rest,
             previous=self.data or self._restored,
+            phev=self.phev,
         )
         self._restored = None
         self._drop_impossible_currents(state)
@@ -319,7 +323,9 @@ class VehicleCoordinator(DataUpdateCoordinator[VehicleState]):
         if self.live is None or self.data is None:
             return
         reading = self.live.reading
-        state = build_state(mqtt_params=dict(reading.params), rest_raw=self._last_rest, previous=self.data)
+        state = build_state(
+            mqtt_params=dict(reading.params), rest_raw=self._last_rest, previous=self.data, phev=self.phev
+        )
         state.mqtt_unknown = dict(reading.unknown_services)
         self._drop_impossible_currents(state)
         apply_holds(state, self._holds, time.monotonic())
@@ -356,8 +362,8 @@ class VehicleCoordinator(DataUpdateCoordinator[VehicleState]):
         - Solo si el último informe tiene más de ``WAKE_STALE_AFTER`` s.
         - Como mucho uno cada ``WAKE_COOLDOWN`` s por coche (el límite cuenta
           desde que la pasarela acepta el despertar, llegue o no el informe).
-        - Nunca lo llama la lectura periódica: solo el botón "Actualizar" y
-          las órdenes con PIN.
+        - Nunca lo llama la lectura periódica: solo el botón "Actualizar",
+          las órdenes con PIN y las del plan de carga.
 
         Tras despertar, relee cada ``WAKE_POLL_INTERVAL`` s hasta ``timeout``
         y publica el estado en cuanto el informe es más nuevo que el anterior.

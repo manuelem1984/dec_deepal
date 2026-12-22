@@ -1,5 +1,17 @@
 # Hoja de ruta
 
+## Beta 2.6.0b20 (22-12-2026) — pendiente de probar
+
+- [ ] **Esperando la carga programada:** con el plan encendido y el cable AC
+      puesto antes de la hora, «Estado de carga» = «Esperando la carga
+      programada», «Cargando» apagado y ningún aviso de carga iniciada.
+- [ ] **Asientos y volante:** apagarlos desde la app; en Home Assistant deben
+      quedar apagados (y encendidos al encenderlos).
+- [ ] **Carga programada:** encender y apagar con el coche dormido (debe
+      despertarlo) y comprobarlo en la app.
+- [ ] **PHEV** (falta uno real): con un plan viejo de la app, el interruptor
+      sigue lo que enseña la app y deja cambiar las horas.
+
 ## Beta 2.6.0b18 (23-11-2026) — pendiente de probar
 
 Guía: [carga-clima-y-diario.md](carga-clima-y-diario.md).
