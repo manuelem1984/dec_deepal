@@ -173,7 +173,8 @@
             "connected_dc": "Priklopljeno DC",
             "charging_ac": "Polnjenje AC",
             "charging_dc": "Polnjenje DC",
-            "stopped": "Polnjenje ustavljeno"
+            "stopped": "Polnjenje ustavljeno",
+            "waiting_schedule": "Čakanje na načrtovano polnjenje"
           }
         },
         "charge_current": {
@@ -643,6 +644,12 @@
       },
       "charge_plan_too_short": {
         "message": "Načrtovano polnjenje mora trajati vsaj 30 minut (od {start} do {end})."
+      },
+      "charge_plan_off_still_active": {
+        "message": "Avto je sprejel ukaz, vendar ima še vedno aktiven načrt polnjenja. Čez minuto ga znova izklopite; če se nič ne spremeni, odstranite načrt v aplikaciji ali v avtu."
+      },
+      "charge_plan_off_unconfirmed": {
+        "message": "Ukaz za izklop načrtovanega polnjenja je bil poslan, vendar avta ni bilo mogoče prebrati za potrditev. Preverite v aplikaciji."
       },
       "charge_plan_not_supported": {
         "message": "Ta avtomobil nima načrtovanega polnjenja."

@@ -3,6 +3,35 @@
 Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 Versiones: [SemVer](https://semver.org/lang/es/) (`2.0.0b1` = beta).
 
+## [2.6.0b20] — 2026-12-22
+
+Arreglos del S05 EV y PHEV a partir de lo que comprobó Deepal Alternative 1.10
+(MIT) en coches reales. ⚠️ Sin probar todavía con nuestros coches.
+
+### Corregido
+
+- **Esperando la carga programada (`ChrgSts` 8):** con el cable AC puesto y el
+  plan de carga esperando su hora, el «Estado de carga» dice **«Esperando la
+  carga programada»**, con el conector AC enchufado y sin cargar. Antes ese
+  estado se descartaba y podía salir «Cargando AC», con avisos y cargas falsas
+  en el diario.
+- **Volante calefactado:** por MQTT, `2` es encendido y `0` o `1`, apagado.
+  Antes el `1` contaba como encendido.
+- **Asientos:** por MQTT, `6` es apagado. Antes se quedaba el nivel anterior.
+- **Puertas, ventanillas y maletero:** tras un error del servidor (5xx o sin
+  código) la orden ya no se manda otra vez: pudo haber llegado al coche. Solo
+  se repite si el servidor la rechaza con un código (PIN guardado caducado).
+- **Sesión:** si al renovarla el servidor está saturado (429) o falla (5xx),
+  se reintenta más tarde en vez de pedir que se inicie sesión otra vez.
+- **Carga programada:**
+  - Se despierta el coche antes de mandar el plan (con los mismos límites que
+    las órdenes con PIN).
+  - Al apagarla, se relee el coche para confirmar que no queda ningún plan
+    activo (hasta unos 12 segundos). Si sigue activo o no se puede leer, sale
+    un error y el interruptor no se da por apagado.
+  - **PHEV:** el plan que cuenta es la primera entrada de la lista, como en la
+    app. Un plan viejo activo con id `1` ya no impide los cambios.
+
 ## [2.6.0b19] — 2026-11-24
 
 ### Cambiado

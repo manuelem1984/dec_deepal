@@ -213,7 +213,9 @@ Un error con `TBOX_` suele indicar coche dormido u ocupado.
 con planes viejos inactivos). El S05 no acepta `modify-plan`: un plan se
 sustituye (borrar los activos + añadir) y se apaga borrándolo. En el PHEV el
 plan con id `1` es el de la app o el coche: ni se apaga ni se borra desde
-fuera (`HW_1_1_01_001`). Mínimo 30 minutos. Ver `telemetry/charge_plan.py`.
+fuera (`HW_1_1_01_001`). El id no es único: en el PHEV manda la primera
+entrada de la lista, y de las que tienen id `1` solo cuenta la primera (Deepal
+Alternative 1.10). Al apagar se relee la lista para confirmarlo. Mínimo 30 minutos. Ver `telemetry/charge_plan.py`.
 
 Asientos: para **apagar**, `switch: 0` **sin** nivel (un nivel 0 lo rechaza el
 servidor con `COMMON_1_1_01_005`).
@@ -222,7 +224,9 @@ servidor con `COMMON_1_1_01_005`).
 
 1. `security-code/get-status` → `retryQuantity` (si es 0, no se intenta).
 2. `security-code/check-code` con `safeCode` (PIN cifrado RSA) → `rcToken`.
-3. El `rcToken` se reutiliza; si el servidor lo rechaza, se pide otro una vez.
+3. El `rcToken` se reutiliza; si el servidor lo rechaza **con un código** (y no
+   es un 5xx), se pide otro una vez. Con un 5xx o sin código no se repite: la
+   orden pudo llegar al coche.
 4. **Solo** puertas, ventanillas y maletero llevan `rcToken`. Ponerlo en los
    demás provoca `COMMON_1_1_01_008`.
 

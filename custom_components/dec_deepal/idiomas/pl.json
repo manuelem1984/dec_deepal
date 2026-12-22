@@ -173,7 +173,8 @@
             "connected_dc": "Podłączony DC",
             "charging_ac": "Ładowanie AC",
             "charging_dc": "Ładowanie DC",
-            "stopped": "Ładowanie zatrzymane"
+            "stopped": "Ładowanie zatrzymane",
+            "waiting_schedule": "Oczekiwanie na zaplanowane ładowanie"
           }
         },
         "charge_current": {
@@ -643,6 +644,12 @@
       },
       "charge_plan_too_short": {
         "message": "Zaplanowane ładowanie musi trwać co najmniej 30 minut (od {start} do {end})."
+      },
+      "charge_plan_off_still_active": {
+        "message": "Samochód przyjął polecenie, ale nadal ma aktywny plan ładowania. Wyłącz je ponownie za minutę; jeśli nic się nie zmieni, usuń plan w aplikacji lub w samochodzie."
+      },
+      "charge_plan_off_unconfirmed": {
+        "message": "Wysłano polecenie wyłączenia zaplanowanego ładowania, ale nie udało się odczytać samochodu, aby to potwierdzić. Sprawdź w aplikacji."
       },
       "charge_plan_not_supported": {
         "message": "Ten samochód nie ma zaplanowanego ładowania."

@@ -129,6 +129,7 @@ charge_status:
     connected_dc: {mdi: mdi:ev-plug-ccs2}
     charging_ac: {mdi: mdi:lightning-bolt-outline}
     charging_dc: {mdi: mdi:flash-outline}
+    waiting_schedule: {mdi: mdi:timer-sand}
   defecto: mdi:ev-station
 charge_current:
   plataforma: sensor

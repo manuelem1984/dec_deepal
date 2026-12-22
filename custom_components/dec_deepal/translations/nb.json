@@ -172,7 +172,8 @@
           "connected_dc": "Tilkoblet DC",
           "charging_ac": "Lader AC",
           "charging_dc": "Lader DC",
-          "stopped": "Lading stoppet"
+          "stopped": "Lading stoppet",
+          "waiting_schedule": "Venter på planlagt lading"
         }
       },
       "charge_current": {
@@ -642,6 +643,12 @@
     },
     "charge_plan_too_short": {
       "message": "Planlagt lading må vare minst 30 minutter (fra {start} til {end})."
+    },
+    "charge_plan_off_still_active": {
+      "message": "Bilen godtok kommandoen, men har fortsatt en aktiv ladeplan. Slå den av igjen om et minutt. Hvis ingenting endres, fjerner du planen i appen eller i bilen."
+    },
+    "charge_plan_off_unconfirmed": {
+      "message": "Kommandoen for å slå av planlagt lading ble sendt, men bilen kunne ikke leses for å bekrefte det. Sjekk i appen."
     },
     "charge_plan_not_supported": {
       "message": "Denne bilen har ikke planlagt lading."

@@ -173,7 +173,8 @@
             "connected_dc": "Conectado DC",
             "charging_ac": "Cargando AC",
             "charging_dc": "Cargando DC",
-            "stopped": "Carga detenida"
+            "stopped": "Carga detenida",
+            "waiting_schedule": "Esperando la carga programada"
           }
         },
         "charge_current": {
@@ -643,6 +644,12 @@
       },
       "charge_plan_too_short": {
         "message": "La carga programada tiene que durar al menos 30 minutos (de {start} a {end})."
+      },
+      "charge_plan_off_still_active": {
+        "message": "El coche aceptó la orden, pero sigue teniendo un plan de carga activo. Vuelve a apagarla en un minuto; si sigue igual, quita el plan en la app o en el coche."
+      },
+      "charge_plan_off_unconfirmed": {
+        "message": "Se mandó apagar la carga programada, pero no se pudo leer el coche para confirmarlo. Compruébalo en la app."
       },
       "charge_plan_not_supported": {
         "message": "Este coche no tiene carga programada."

@@ -40,12 +40,22 @@ Cómo lo hace (`charge_plan_control.py` y `telemetry/charge_plan.py`):
 
 - El S05 no deja **modificar** un plan: para cambiarlo se borran los
   activos y se añade otro. Para apagarlo, se borra.
+- Antes de mandar nada se **despierta** el coche si sus datos están viejos
+  (como mucho una vez cada 5 minutos, igual que las órdenes con PIN; puede
+  tardar unos 30 s). Se quita en Configurar → Avanzado (2.6.0b20).
+- Al **apagar**, se relee el coche hasta tres veces (unos 12 s) para confirmar
+  que no queda ningún plan activo. Si sigue activo o no se puede leer, sale un
+  error y el interruptor no se da por apagado (2.6.0b20).
+- Con el cable AC puesto y esperando la hora, el «Estado de carga» dice
+  «Esperando la carga programada» (`ChrgSts` 8, 2.6.0b20).
 - Con el plan **apagado**, cambiar una hora no manda nada al coche: se
   apunta para cuando se encienda. Las horas del último plan se conservan.
 - Tiene que durar al menos **30 minutos** (como en la app).
 - **PHEV:** el plan que guarda la app oficial o el coche (id `1`) no se
   puede apagar ni sustituir desde fuera. Si está activo, el error lo dice:
-  hay que quitarlo antes en la app o en el coche.
+  hay que quitarlo antes en la app o en el coche. La lista va del más nuevo al
+  más viejo y solo manda la **primera entrada**; un plan viejo con el mismo id
+  `1` que siga activo no cuenta (2.6.0b20).
 - La hora es la local: la zona del plan que ya tiene el coche o, si no
   tiene, la de Home Assistant.
 

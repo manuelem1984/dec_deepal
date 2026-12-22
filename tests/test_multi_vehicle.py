@@ -83,3 +83,35 @@ async def test_refresh_does_not_repeat_when_token_unchanged() -> None:
     assert await account.refresh(force=True) is False
     assert len(calls) == 2
 
+
+async def test_busy_server_does_not_ask_to_log_in_again() -> None:
+    """Un 429 o un 5xx al renovar es pasajero: no es una sesión caducada (2.6.0b20)."""
+    from custom_components.dec_deepal.api.account import DeepalAccount
+    from custom_components.dec_deepal.api.errors import (
+        DeepalApiError,
+        DeepalAuthError,
+        DeepalRateLimitError,
+    )
+
+    session = SimpleNamespace(access_token="A", refresh_token="R", expires_soon=lambda: True)
+    account = DeepalAccount(SimpleNamespace(session=session))
+
+    async def rejected() -> None:
+        raise DeepalAuthError("token caducado")
+
+    async def outcome(error: Exception) -> Exception:
+        async def _refresh() -> None:
+            raise error
+
+        account.auth = SimpleNamespace(refresh=_refresh)
+        with pytest.raises(DeepalApiError) as caught:
+            await account.call(rejected)
+        return caught.value
+
+    busy = DeepalRateLimitError("espera", status=429, retry_after=90)
+    assert await outcome(busy) is busy  # conserva cuánto hay que esperar
+    down = DeepalApiError("no JSON", status=503)
+    assert await outcome(down) is down
+    # Un rechazo con código sí es de la sesión.
+    assert isinstance(await outcome(DeepalApiError("no", code="X_1", status=200)), DeepalAuthError)
+

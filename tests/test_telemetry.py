@@ -28,7 +28,37 @@ def test_connector_threshold() -> None:
 
 def test_seat_level_one_to_one_and_sleep() -> None:
     assert c.seat_level(2) == 2
-    assert c.seat_level(6) is None  # módulo dormido
+    assert c.seat_level(6) is None  # REST: módulo dormido
+
+
+def test_seat_off_over_mqtt() -> None:
+    """MQTT: 6 es "apagado" (2.6.0b20); en el REST sigue siendo desconocido."""
+    assert [c.seat_level_mqtt(value) for value in (0, "2", 3, 6, 7, None)] == [0, 2, 3, 0, None, None]
+    on = build_state(mqtt_params={"driverSeatAirStatus": 1}, rest_raw=None, previous=None)
+    # El REST no lo corrige (manda 6): el asiento está apagado, no se queda en el 1 anterior.
+    off = build_state(
+        mqtt_params={"driverSeatAirStatus": 6},
+        rest_raw={"seat": {"leftFront": {"ventStatus": 6}}},
+        previous=on,
+    )
+    assert off.get(s.SEAT_VENT_DRIVER) == 0
+    # Solo REST con 6: se conserva el último nivel.
+    kept = build_state(mqtt_params=None, rest_raw={"seat": {"leftFront": {"ventStatus": 6}}}, previous=on)
+    assert kept.get(s.SEAT_VENT_DRIVER) == 1
+
+
+def test_steering_wheel_heat_over_mqtt() -> None:
+    """MQTT: 2 encendido, 0 y 1 apagado (2.6.0b20); el REST sigue siendo 0/1."""
+    assert [c.wheel_heat_mqtt(value) for value in (0, 1, "2", 3, None)] == [False, False, True, None, None]
+    # REST más antiguo que el MQTT: manda el MQTT, y su 1 es "apagado".
+    state = build_state(
+        mqtt_params={"latestDate": "2026-09-30T10:00:00Z", "steeringWheelHeating": 1},
+        rest_raw={"lastUpdatedAt": "2026-09-30T09:00:00Z", "vehicleStatus": {"steeringWheelHeater": 1}},
+        previous=None,
+    )
+    assert state.get(s.STEERING_WHEEL_HEAT) is False
+    rest = build_state(mqtt_params=None, rest_raw={"vehicleStatus": {"steeringWheelHeater": 1}}, previous=None)
+    assert rest.get(s.STEERING_WHEEL_HEAT) is True
 
 
 def test_charge_minutes_sentinel() -> None:
@@ -78,7 +108,7 @@ def test_map_rest_nested_and_lists() -> None:
 
 
 def test_build_state_rules() -> None:
-    previous = build_state(mqtt_params={"steeringWheelHeating": 1}, rest_raw=None, previous=None)
+    previous = build_state(mqtt_params={"steeringWheelHeating": 2}, rest_raw=None, previous=None)
     state = build_state(
         mqtt_params={"soc": 50, "driverSeatHeatStatus": 1},
         rest_raw={
@@ -127,7 +157,7 @@ def test_optimistic_value_is_not_kept_as_last_known() -> None:
     apply_holds(after, holds, now=200.0)
     assert after.get(s.STEERING_WHEEL_HEAT) is None
     # Un valor real sí se conserva.
-    real = build_state(mqtt_params={"steeringWheelHeating": 1}, rest_raw=None, previous=None)
+    real = build_state(mqtt_params={"steeringWheelHeating": 2}, rest_raw=None, previous=None)
     assert build_state(mqtt_params={"soc": 50}, rest_raw=None, previous=real).get(s.STEERING_WHEEL_HEAT) is True
 
 
@@ -325,6 +355,16 @@ def test_extras_2_1_0() -> None:
     assert values[s.WINDOW_OPENING_REAR_RIGHT] == 0
     assert values[s.WARNING_12V_BATTERY] is True and values[s.WARNING_TPMS] is False
     assert len([key for key in values if key.startswith("warning_")]) == 2
+
+
+def test_waiting_for_the_scheduled_charge() -> None:
+    """ChrgSts 8 (2.6.0b20): cable AC puesto, esperando la hora; no carga aunque el REST diga algo."""
+    params = {"ChrgSts": 8, "acChargeGunConnectionState": 0, "BattACChrgInCurr": 7, "chargDeltMins": 0}
+    state = build_state(mqtt_params=params, rest_raw={"charge": {"chargeStatus": 8}}, previous=None)
+    assert state.get(s.CHARGE_STATE) == 8 and state.get(s.CHARGING) is False
+    assert state.get(s.CHARGE_STATUS) == "waiting_schedule"
+    assert (state.get(s.CHARGER_PLUGGED), state.get(s.AC_PLUGGED), state.get(s.DC_PLUGGED)) == (True, True, False)
+    assert state.get(s.CHARGE_CURRENT) == 0.0 and state.get(s.REMAINING_CHARGE_MIN) is None
 
 
 def test_charge_stopped_with_the_cable_in() -> None:

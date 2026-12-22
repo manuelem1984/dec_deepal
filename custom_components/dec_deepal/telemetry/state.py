@@ -137,6 +137,7 @@ def build_state(
     rest_raw: Mapping[str, Any] | None,
     previous: VehicleState | None,
     now: datetime | None = None,
+    phev: bool = False,
 ) -> VehicleState:
     """Construye el estado aplicando las reglas del principio del módulo.
 
@@ -144,9 +145,10 @@ def build_state(
         mqtt_params: parámetros MQTT en bruto, o ``None`` si no hubo lectura.
         rest_raw: JSON REST en bruto, o ``None`` si no hubo lectura.
         previous: estado anterior (para la regla 4), o ``None``.
+        phev: el coche es un S05 PHEV (cambia qué plan de carga sigue).
     """
     mqtt_values = map_mqtt(dict(mqtt_params)) if mqtt_params else {}
-    rest_values = map_rest(dict(rest_raw)) if rest_raw else {}
+    rest_values = map_rest(dict(rest_raw), phev=phev) if rest_raw else {}
 
     values: dict[str, Any] = {}
     sources: dict[str, str] = {}

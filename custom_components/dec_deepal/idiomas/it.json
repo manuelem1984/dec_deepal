@@ -173,7 +173,8 @@
             "connected_dc": "Collegato DC",
             "charging_ac": "In ricarica AC",
             "charging_dc": "In ricarica DC",
-            "stopped": "Ricarica interrotta"
+            "stopped": "Ricarica interrotta",
+            "waiting_schedule": "In attesa della ricarica programmata"
           }
         },
         "charge_current": {
@@ -643,6 +644,12 @@
       },
       "charge_plan_too_short": {
         "message": "La ricarica programmata deve durare almeno 30 minuti (dalle {start} alle {end})."
+      },
+      "charge_plan_off_still_active": {
+        "message": "L'auto ha accettato il comando, ma ha ancora un piano di ricarica attivo. Disattivala di nuovo tra un minuto; se non cambia nulla, rimuovi il piano nell'app o nell'auto."
+      },
+      "charge_plan_off_unconfirmed": {
+        "message": "Il comando per disattivare la ricarica programmata è stato inviato, ma non è stato possibile leggere l'auto per confermarlo. Controlla nell'app."
       },
       "charge_plan_not_supported": {
         "message": "Questa auto non ha la ricarica programmata."

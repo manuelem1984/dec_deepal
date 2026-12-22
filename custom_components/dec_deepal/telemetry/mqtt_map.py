@@ -40,7 +40,7 @@ MQTT_FIELDS: Final[tuple[MqttField, ...]] = (
     # --- Batería y carga ----------------------------------------------------
     MqttField(s.BATTERY_LEVEL, ("soc", "socDsp", "remainPower"), c.to_int),
     MqttField(s.RANGE_KM, ("remainedPowerMile", "totalResidualMileage"), c.to_int),
-    # ChrgSts es un estado (0-4), no un sí/no: ver converters.charge_state.
+    # ChrgSts es un estado (0-5 y 8), no un sí/no: ver converters.charge_state.
     MqttField(s.CHARGE_STATE, CHARGE_STATE_KEYS, c.charge_state),
     MqttField(s.CHARGING, CHARGE_STATE_KEYS, c.charging_from_state),
     MqttField(s.AC_CONNECTOR, ("acChargeGunConnectionState",), c.connector),
@@ -76,11 +76,11 @@ MQTT_FIELDS: Final[tuple[MqttField, ...]] = (
     MqttField(s.FAN_LEVEL, ("airConditioningHairRatings",), c.to_int),
     MqttField(s.CLIMATE_TARGET_C, ("airConditioningSetTemperature",), c.target_temp),
     # --- Confort (el REST tiene prioridad para estas, ver state.py) ---------
-    MqttField(s.SEAT_HEAT_DRIVER, ("driverSeatHeatStatus",), c.seat_level),
-    MqttField(s.SEAT_HEAT_PASSENGER, ("passengerSeatHeatStatus",), c.seat_level),
-    MqttField(s.SEAT_VENT_DRIVER, ("driverSeatAirStatus",), c.seat_level),
-    MqttField(s.SEAT_VENT_PASSENGER, ("passengerSeatAirStatus",), c.seat_level),
-    MqttField(s.STEERING_WHEEL_HEAT, ("steeringWheelHeating",), c.to_bool),
+    MqttField(s.SEAT_HEAT_DRIVER, ("driverSeatHeatStatus",), c.seat_level_mqtt),
+    MqttField(s.SEAT_HEAT_PASSENGER, ("passengerSeatHeatStatus",), c.seat_level_mqtt),
+    MqttField(s.SEAT_VENT_DRIVER, ("driverSeatAirStatus",), c.seat_level_mqtt),
+    MqttField(s.SEAT_VENT_PASSENGER, ("passengerSeatAirStatus",), c.seat_level_mqtt),
+    MqttField(s.STEERING_WHEEL_HEAT, ("steeringWheelHeating",), c.wheel_heat_mqtt),
     MqttField(s.FRONT_DEFROST, ("frontDefrostStatus",), c.to_bool),
     # --- Carrocería ---------------------------------------------------------
     MqttField(s.DOOR_FRONT_LEFT, ("driverDoor",), c.to_bool),
@@ -179,7 +179,7 @@ def _resolve_charge_currents(params: dict[str, Any], values: dict[str, Any]) -> 
 
     - Cargando en DC (4): la activa es la de DC; la de AC, 0.
     - Cargando en AC (3): la activa es la de AC; la de DC, 0.
-    - Sin cargar (0, 1, 2, 5): todas a 0 (no un valor viejo ni el falso de
+    - Sin cargar (0, 1, 2, 5, 8): todas a 0 (no un valor viejo ni el falso de
       después de una carga).
     - -400 A en DC sin cargar en DC: valor de arranque del módulo, se descarta.
     - Estado desconocido: la que no sea 0, preferiblemente la de AC.

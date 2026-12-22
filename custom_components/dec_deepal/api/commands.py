@@ -52,6 +52,19 @@ FLASH_HONK_BOTH: Final = 3
 WINDOWS_OPEN_TYPE_ALL: Final = 10
 
 
+def _is_coded_rejection(err: DeepalApiError) -> bool:
+    """¿El servidor rechazó la orden con un código (y no llegó al coche)?
+
+    Un 5xx, una respuesta que no es JSON o un error sin código pueden llegar
+    **después** de que la orden saliera hacia el coche: no se puede repetir, o
+    puertas, ventanillas y maletero se moverían dos veces. Regla de Deepal
+    Alternative 1.10 (MIT).
+    """
+    if err.status is not None and err.status >= 500:
+        return False
+    return bool(err.code)
+
+
 class DeepalCommands:
     """Envío de comandos firmados para una cuenta."""
 
@@ -183,6 +196,9 @@ class DeepalCommands:
                 # Estos no se arreglan pidiendo otro rcToken.
                 raise
             if not (needs_pin and reused_token and self.control_pin):
+                raise
+            if not _is_coded_rejection(err):
+                # La orden pudo llegar al coche: repetirla la haría dos veces.
                 raise
             # El rcToken guardado caducó (la app lo pide de nuevo más o menos
             # cada semana). Se pide uno nuevo con el PIN y se reintenta 1 vez.
